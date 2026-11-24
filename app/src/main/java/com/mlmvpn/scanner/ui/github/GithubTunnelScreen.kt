@@ -100,6 +100,12 @@ import com.mlmvpn.scanner.engines.github.GtExitRule
 import com.mlmvpn.scanner.engines.github.GtExitUi
 import com.mlmvpn.scanner.engines.github.GtGithub
 import com.mlmvpn.scanner.engines.github.GtSession
+import com.mlmvpn.scanner.engines.github.GtCrypto
+import com.mlmvpn.scanner.engines.github.GtStore
+import com.mlmvpn.scanner.engines.github.GtTransport
+import com.mlmvpn.scanner.engines.github.GtXray
+import com.mlmvpn.core.tunnel.SecureStore
+import org.json.JSONObject
 import com.mlmvpn.scanner.ui.settings.Ios
 import com.mlmvpn.scanner.ui.settings.IosAlert
 import com.mlmvpn.scanner.ui.settings.IosAlertAction
@@ -371,6 +377,43 @@ fun GithubTunnelScreen(onBack: () -> Unit, onOpenScanner: () -> Unit, onOpenClou
                 Separator()
                 SettingsRow(stringResource(R.string.gt_on_account), icon = Icons.Default.AccountCircle, tint = Ios.Gray,
                     value = "@" + session.accountLogin, showChevron = false)
+                if (connected && st.link.phase == "connected" && st.link.sessionId == session.id) {
+                    Separator()
+                    SettingsActionRow("Export to Hiddify", Icons.Default.Link, Ios.Blue, onClick = {
+                        val exported = runCatching {
+                            val transport = GtTransport.from(GtCrypto.open(
+                                SecureStore.decrypt(session.sealKeyEnc), JSONObject(session.sealed), session.id,
+                            ))
+                            val user = st.exit.use.takeIf { transport.uuids.containsKey(it) } ?: "direct"
+                            val uuid = transport.uuids.getValue(user)
+                            val expires = session.expiresAt.takeIf { it > 0 } ?: (System.currentTimeMillis() + 6 * 3600_000L)
+                            val nodes = mutableListOf<String>()
+                            val workerHost = if (st.broker.deployed && st.broker.version >= st.brokerRequired) {
+                                runCatching { java.net.URL(st.broker.effectiveUrl).host.takeIf { it.isNotBlank() } }.getOrNull()
+                            } else null
+                            if (workerHost != null && st.link.ips.isNotEmpty()) {
+                                val secret = GtStore(context).installSecret()
+                                transport.hosts.forEach { tunnelHost ->
+                                    val pass = GtCrypto.signPass(secret, GtXray.label(tunnelHost), session.id, expires)
+                                    st.link.ips.forEach { ip ->
+                                        nodes += GtXray.vlessUri(uuid, ip, workerHost, workerHost,
+                                            "/p/$pass${transport.wsPath}?ed=2560", "MLMVPN CF ${GtXray.label(tunnelHost)} $ip")
+                                    }
+                                }
+                            }
+                            transport.relays.filter { it.label in st.link.relays }.forEach { relay ->
+                                nodes += GtXray.vlessUri(uuid, relay.host, relay.host, relay.host,
+                                    transport.wsPath, "MLMVPN ${relay.label}")
+                            }
+                            require(nodes.isNotEmpty()) { "No verified active route is available to export" }
+                            nodes.distinct().joinToString("\n")
+                        }.getOrElse {
+                            android.widget.Toast.makeText(context, "Hiddify export failed: ${it.message.orEmpty()}", android.widget.Toast.LENGTH_LONG).show()
+                            ""
+                        }
+                        if (exported.isNotBlank()) copy(context, exported)
+                    })
+                }
                 Separator()
                 SettingsToggle(stringResource(R.string.gt_autorenew), checked = st.autoRenew,
                     onCheckedChange = { GtEngine.setAutoRenew(it) }, icon = Icons.Default.Autorenew, tint = Ios.Teal,

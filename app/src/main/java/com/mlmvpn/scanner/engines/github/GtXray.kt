@@ -147,6 +147,21 @@ object GtXray {
 
     fun label(host: String) = host.removeSuffix(".trycloudflare.com")
 
+    /** A standard VLESS share URI for Hiddify and other Xray-compatible clients. */
+    fun vlessUri(uuid: String, address: String, sni: String, wsHost: String, path: String, name: String): String {
+        require(Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE).matches(uuid)) { "bad VLESS id" }
+        require(address.matches(Regex("^[A-Za-z0-9.:-]{1,253}$"))) { "bad VLESS address" }
+        require(sni.matches(Regex("^[A-Za-z0-9.-]{1,253}$")) && wsHost.matches(Regex("^[A-Za-z0-9.-]{1,253}$"))) { "bad VLESS host" }
+        require(path.startsWith("/") && !path.contains('\r') && !path.contains('\n')) { "bad WebSocket path" }
+        fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        val authority = if (address.contains(":")) "[$address]" else address
+        val query = listOf(
+            "encryption=none", "security=tls", "sni=${enc(sni)}", "fp=chrome",
+            "alpn=${enc("http/1.1")}", "type=ws", "host=${enc(wsHost)}", "path=${enc(path)}",
+        ).joinToString("&")
+        return "vless://$uuid@$authority:443?$query#${enc(name)}"
+    }
+
     /** The exact outbound the tunnel uses — the clean-IP measurement tries this very object. */
     fun outbound(ip: String, workerHost: String, pass: String, t: GtTransport, mux: Int = MUX, user: String = "direct"): JSONObject {
         val id = t.uuids[user] ?: t.uuids.getValue("direct")
