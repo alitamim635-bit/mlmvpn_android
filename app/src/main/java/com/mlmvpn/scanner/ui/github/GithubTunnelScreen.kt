@@ -401,7 +401,7 @@ fun GithubTunnelScreen(onBack: () -> Unit, onOpenScanner: () -> Unit, onOpenClou
                                     }
                                 }
                             }
-                            transport.relays.filter { it.label in st.link.relays }.forEach { relay ->
+                            transport.relays.filter { it.label in st.link.relays && it.kind != "lt" }.forEach { relay ->
                                 nodes += GtXray.vlessUri(uuid, relay.host, relay.host, relay.host,
                                     transport.wsPath, "MLMVPN ${relay.label}")
                             }
