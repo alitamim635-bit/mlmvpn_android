@@ -55,7 +55,9 @@ jobs:
         shell: bash
         run: |
           echo "Checking native libraries and packaged engine archives tracked in this checkout..."
-          find app chat/TMessagesProj mlm-chat/android/core -type f \\( -name '*.so' -o -name '*.aar' \\) -print | sort | tee native-artifacts.txt
+          find app chat/TMessagesProj mlm-chat/android/core -type f -name '*.so' -print | sort > native-artifacts.txt
+          find app chat/TMessagesProj mlm-chat/android/core -type f -name '*.aar' -print | sort >> native-artifacts.txt
+          cat native-artifacts.txt
           if ! grep -q '\.so$' native-artifacts.txt; then
             echo "::warning::No prebuilt native .so files were found. The APK may compile but native VPN/chat engines may not run."
           fi
