@@ -95,7 +95,7 @@ jobs:
           text = strings.read_text()
           updated, count = re.subn(
               r'(<string name="app_name"[^>]*>).*?(</string>)',
-              r'\\1MLM VPN Jabal\\2',
+              r'\1MLM VPN Jabal\2',
               text,
               count=1,
           )
