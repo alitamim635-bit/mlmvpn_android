@@ -56,7 +56,7 @@ jobs:
       - name: Install NDK
         shell: bash
         run: |
-          yes | sdkmanager --install "ndk;30.0.16248370"
+          sdkmanager --install "ndk;30.0.16248370"
           echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
       - name: Build native tunnel helper
