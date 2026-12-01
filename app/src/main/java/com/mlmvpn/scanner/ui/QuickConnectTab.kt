@@ -270,8 +270,7 @@ fun QuickConnectTab(onBack: () -> Unit = {}) {
 
             if (candidates.isEmpty()) {
                 searching = false
-                statusLine = ""
-                showServers = true
+                statusLine = S(R.string.no_server_answered_try_again)
                 return@launch
             }
 
