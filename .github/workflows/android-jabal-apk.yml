@@ -83,6 +83,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           gradle = Path("V2rayNG/app/build.gradle.kts")
           text = gradle.read_text()
           old = 'applicationId = "com.alitamim.mlmvpn"'
@@ -92,16 +93,35 @@ jobs:
           gradle.write_text(text.replace(old, new, 1))
           strings = Path("V2rayNG/app/src/main/res/values/strings.xml")
           text = strings.read_text()
-          import re
           updated, count = re.subn(
               r'(<string name="app_name"[^>]*>).*?(</string>)',
-              r'\1MLM VPN Jabal\2',
+              r'\\1MLM VPN Jabal\\2',
               text,
               count=1,
           )
           if count != 1:
               raise SystemExit("Could not safely set the app label")
           strings.write_text(updated)
+          PY
+
+      - name: Install Ali Gharib launcher icon
+        shell: bash
+        run: |
+          base64 --decode main-source/branding/ali-gharib-icon.jpg.b64 > /tmp/ali-gharib-icon.jpg
+          test -s /tmp/ali-gharib-icon.jpg
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          res = Path("engine-source/V2rayNG/app/src/main/res")
+          for folder in res.glob("mipmap-*"):
+              if folder.is_dir() and folder.name != "mipmap-anydpi-v26":
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      (folder / name).unlink(missing_ok=True)
+          target = res / "mipmap-xxxhdpi"
+          target.mkdir(parents=True, exist_ok=True)
+          source = Path("/tmp/ali-gharib-icon.jpg")
+          for name in ("ic_launcher.jpg", "ic_launcher_round.jpg", "ic_launcher_foreground.jpg"):
+              shutil.copyfile(source, target / name)
           PY
 
       - name: Build installable APK
