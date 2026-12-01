@@ -1,0 +1,119 @@
+name: MLM VPN Jabal APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/android-apk-build
+    paths:
+      - '.github/workflows/android-jabal-apk.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/android-jabal-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mlmvpn-jabal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build MLM VPN Jabal (Xray)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout MLM VPN Jabal project
+        uses: actions/checkout@v4
+        with:
+          path: main-source
+
+      - name: Checkout approved Xray Android engine source
+        uses: actions/checkout@v4
+        with:
+          repository: alitamim635-bit/mlmvpn_android-ali
+          ref: 0a3b6e863e2e1829774d4fbcbb8dfffdcc9ae191
+          submodules: recursive
+          fetch-depth: 0
+          path: engine-source
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+
+      - name: Install NDK
+        shell: bash
+        run: |
+          yes | sdkmanager --install "ndk;30.0.16248370"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Build native tunnel helper
+        working-directory: engine-source
+        run: |
+          bash compile-hevtun.sh
+          mkdir -p V2rayNG/app/libs
+          cp -r libs/. V2rayNG/app/libs/
+
+      - name: Download official Xray core AAR
+        working-directory: engine-source
+        shell: bash
+        run: |
+          tag="$(git -C AndroidLibXrayLite describe --tags --abbrev=0)"
+          mkdir -p V2rayNG/app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/${tag}/libv2ray.aar" \
+            --output V2rayNG/app/libs/libv2ray.aar
+          test -s V2rayNG/app/libs/libv2ray.aar
+
+      - name: Apply MLM VPN Jabal branding
+        working-directory: engine-source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("V2rayNG/app/build.gradle.kts")
+          text = gradle.read_text()
+          old = 'applicationId = "com.alitamim.mlmvpn"'
+          new = 'applicationId = "com.mlmvpn.jabal"'
+          if old not in text:
+              raise SystemExit("Expected applicationId was not found; refusing an unsafe replacement")
+          gradle.write_text(text.replace(old, new, 1))
+          strings = Path("V2rayNG/app/src/main/res/values/strings.xml")
+          text = strings.read_text()
+          import re
+          updated, count = re.subn(
+              r'(<string name="app_name"[^>]*>).*?(</string>)',
+              r'\1MLM VPN Jabal\2',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not safely set the app label")
+          strings.write_text(updated)
+          PY
+
+      - name: Build installable APK
+        working-directory: engine-source/V2rayNG
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assemblePlaystoreDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlmvpn-jabal-android-apk
+          path: engine-source/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
