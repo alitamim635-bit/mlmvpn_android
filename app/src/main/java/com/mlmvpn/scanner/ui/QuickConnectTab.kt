@@ -252,21 +252,25 @@ fun QuickConnectTab(onBack: () -> Unit = {}) {
                 )
             ).map { it.id to it.uri }
 
+            // Automatically fetch public free configs if no shared or saved servers are available.
+            // The feed may contain thousands of dead entries, so keep this first attempt bounded.
+            val autoFetched = if (pooled.isEmpty()) {
+                runCatching {
+                    com.mlmvpn.scanner.engines.freeconfig.FreeConfigEngine.fetchCandidates().shuffled().take(40)
+                }.getOrElse { emptyList() }
+            } else emptyList()
+
             val candidates = if (pooled.isNotEmpty()) {
                 poolNodes = pooled
-                // Pool servers, plus a few of the user's own that the pool has never seen.
-                // Without those the race is a closed loop -- it only ever tries what the pool
-                // sent, so the only configs that can ever be reported back are the ones already
-                // in it, and the list can never grow past whatever seeded it. The extra probes
-                // are free: they run in the same parallel round, and the first answer still wins.
                 val known = pooled.mapTo(HashSet()) { it.uri }
                 pooled.map { it.id to it.uri } + fallback.filter { it.second !in known }.take(6)
-            } else fallback
+            } else {
+                (fallback + autoFetched.map { uri -> ("auto-" + uri.hashCode()) to uri }).distinctBy { it.second }
+            }
 
             if (candidates.isEmpty()) {
                 searching = false
-                statusLine = ""
-                showServers = true
+                statusLine = S(R.string.no_server_answered_try_again)
                 return@launch
             }
 
